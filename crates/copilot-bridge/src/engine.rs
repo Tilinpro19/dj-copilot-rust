@@ -55,6 +55,7 @@ pub struct CopilotEngine {
     store: Store,
     candidates: Vec<CandidateTrack>,
     index_by_id: HashMap<i64, usize>,
+    index_by_path: HashMap<String, i64>,
     played_track_ids: HashSet<i64>,
     energy_mode: EnergyMode,
     open_format: bool,
@@ -70,6 +71,7 @@ impl CopilotEngine {
             store,
             candidates: Vec::new(),
             index_by_id: HashMap::new(),
+            index_by_path: HashMap::new(),
             played_track_ids: HashSet::new(),
             energy_mode: EnergyMode::Hold,
             open_format: false,
@@ -85,11 +87,18 @@ impl CopilotEngine {
     pub fn reload_library(&mut self) -> Result<usize> {
         self.candidates = self.store.load_all_candidates()?;
         self.index_by_id.clear();
+        self.index_by_path.clear();
         for (i, c) in self.candidates.iter().enumerate() {
             self.index_by_id.insert(c.meta.id, i);
+            self.index_by_path.insert(c.meta.path.clone(), c.meta.id);
         }
         self.cached_master_id = None;
         Ok(self.candidates.len())
+    }
+
+    /// Resolves a track's database ID from its filesystem path in O(1).
+    pub fn track_id_by_path(&self, path: &str) -> Option<i64> {
+        self.index_by_path.get(path).copied()
     }
 
     pub fn library_size(&self) -> usize {
@@ -298,5 +307,7 @@ mod tests {
         let cd = snap.countdown.unwrap();
         assert!((cd.next_downbeat_sec - 3.84).abs() < 1e-3);
         assert!(snap.compute_time_ms < 5.0);
+        assert_eq!(engine.track_id_by_path("/music/1.wav"), Some(1));
+        assert_eq!(engine.track_id_by_path("/music/missing.wav"), None);
     }
 }

@@ -1,31 +1,38 @@
-# Integración Mínima en `openwave-studio/opendj` (Fase 4)
+# Integración Real en `openwave-studio/opendj` (Fase 4)
 
-Esta carpeta contiene el *overlay* fino para integrar el panel del copiloto en [`openwave-studio/opendj`](https://github.com/openwave-studio/opendj) manteniendo el **90% del código desacoplado** en este repositorio.
+Esta carpeta contiene el *overlay* fino para integrar el copiloto como pestaña nativa (`Copilot`) dentro del `SidePanel` de [`openwave-studio/opendj`](https://github.com/openwave-studio/opendj), manteniendo el **90% del código desacoplado** en este repositorio.
 
 ## Regla de oro (Audio Thread Intocable)
 - `copilot_bridge::CopilotEngine` **nunca** se invoca desde el callback de audio.
-- El estado del deck maestro (`DeckState`) se lee desde el timer de UI (~15–30 Hz) o desde el bus de estado de `openDJ`, y `update_deck_state(...)` corre en el hilo de UI/worker en `< 1 ms`.
+- El estado del deck maestro (`DeckState`) se lee desde el loop de UI de `crates/app/src/main.rs` mediante `Decks::master_state(...)` (throttled a 20 Hz / 50 ms) y `update_deck_state(...)` corre en el hilo de UI en `< 1 ms`.
 
-## Pasos de integración
+## Pasos de integración en `openwave-studio/opendj`
 
-1. **Añadir dependencias de path** en el `Cargo.toml` de tu checkout local de `openDJ`:
+1. **Añadir dependencias de path** en `crates/app/Cargo.toml` de tu checkout local de `openDJ` (ambos usan `rusqlite 0.40.2`):
    ```toml
-   copilot-core = { path = "../dj-copilot-rust/crates/copilot-core" }
-   copilot-store = { path = "../dj-copilot-rust/crates/copilot-store" }
-   copilot-bridge = { path = "../dj-copilot-rust/crates/copilot-bridge" }
+   copilot-core = { path = "../../../dj-copilot-rust/crates/copilot-core" }
+   copilot-store = { path = "../../../dj-copilot-rust/crates/copilot-store" }
+   copilot-bridge = { path = "../../../dj-copilot-rust/crates/copilot-bridge" }
    ```
 
-2. **Importar el componente Slint** [`ui/copilot_panel.slint`](ui/copilot_panel.slint) en el layout principal de `openDJ` como panel lateral colapsable (`CopilotPanel`).
+2. **Añadir la pestaña Slint** [`ui/copilot_panel.slint`](ui/copilot_panel.slint) en `crates/app/ui/copilot_panel.slint`:
+   - Exporta `CopilotTrackItem`, `CopilotUi` (global) y `CopilotPanel` usando los tokens de `Theme` y `ScrollView` nativos de `openDJ`.
+   - En `crates/app/ui/library_side.slint`, importar `CopilotPanel` y renderizar `if tab == 12: CopilotPanel { ... }`.
+   - En `crates/app/ui/main.slint`, exportar `export { CopilotUi, CopilotTrackItem } from "copilot_panel.slint";`.
+   - En `crates/app/src/browser/side_tabs.rs`, registrar la pestaña `12` (`"Copilot"`).
 
-3. **Conectar callbacks** al iniciar la ventana de Slint:
-   - `mode-changed(mode)` -> llama `engine.set_energy_mode(...)` y refresca el snapshot.
-   - `load-track(track_id, path)` -> carga `path` en el deck libre de `openDJ` y registra `FeedbackAction::Accepted`.
-   - `dismiss-track(track_id)` -> registra `FeedbackAction::Dismissed` y actualiza el Top 3.
+3. **Conectar controlador de UI** (`crates/app/src/copilot.rs`):
+   - `CopilotUi.mode-changed(mode)` -> llama `engine.set_energy_mode(...)` y refresca el snapshot.
+   - `CopilotUi.load-track(track_id, path)` -> llama `browser.load_file_to_free_deck(path)` y registra `FeedbackAction::Accepted`.
+   - `CopilotUi.dismiss-track(track_id)` -> registra `FeedbackAction::Dismissed` y recalcula el Top 3.
+   - `CopilotUi.reload-db()` -> recarga `copilot.db` en caliente tras indexar música nueva.
+   - La ruta de la base de datos se resuelve por `COPILOT_DB`, `<config_dir>/copilot.db` o `../dj-copilot-rust/copilot.db`.
 
-4. **Actualizar el snapshot en cada tick de UI (ej. cada 50 ms):**
-   - Construir `DeckState` con `track_id`, `position_sec`, `bpm_current`, `key_camelot` e `is_playing`.
-   - Llamar `let snap = engine.update_deck_state(deck_state)?;`.
-   - Mapear `snap.countdown` (`current_beat_in_bar`, `bars_until_phrase`, progreso al downbeat) y `snap.recommendations` al modelo `VecModel<CopilotTrackItem>` del `CopilotPanel`.
+4. **Compilar (con `-j1` por el tamaño del crate `opendj-ui`):**
+   ```bash
+   cargo check -p opendj-ui -j1
+   cargo check -p opendj --tests -j1
+   ```
 
 ## Alternativa sin recompilar `openDJ` (Bridge HTTP)
 Si quieres probar o construir una UI externa (web/overlay) sin tocar el código de `openDJ`, levanta el bridge local:
