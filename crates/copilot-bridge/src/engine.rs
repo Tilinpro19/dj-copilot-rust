@@ -20,6 +20,16 @@ pub enum BridgeError {
 
 pub type Result<T> = std::result::Result<T, BridgeError>;
 
+#[derive(Debug, Clone, Serialize)]
+pub struct TrackSummary {
+    pub id: i64,
+    pub display_name: String,
+    pub path: String,
+    pub bpm: Option<f32>,
+    pub camelot_key: Option<String>,
+    pub energy_global: f32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CopilotSnapshot {
     pub master_deck: Option<DeckState>,
@@ -103,6 +113,20 @@ impl CopilotEngine {
 
     pub fn library_size(&self) -> usize {
         self.candidates.len()
+    }
+
+    pub fn list_tracks(&self) -> Vec<TrackSummary> {
+        self.candidates
+            .iter()
+            .map(|c| TrackSummary {
+                id: c.meta.id,
+                display_name: c.meta.display_name(),
+                path: c.meta.path.clone(),
+                bpm: c.analysis.bpm,
+                camelot_key: c.analysis.camelot_key.map(|k| k.to_string()),
+                energy_global: c.analysis.energy_global,
+            })
+            .collect()
     }
 
     pub fn set_energy_mode(&mut self, mode: EnergyMode) {

@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DJ Copilot</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #171b24;
+      --card-hi: #1f2635;
+      --border: #2a3245;
+      --text: #f1f5f9;
+      --dim: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0b1120;
+      --green: #22c55e;
+      --yellow: #facc15;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .app { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .header h1 { margin: 0; font-size: 15px; letter-spacing: 1.4px; color: var(--accent); }
+    .status { font-size: 12px; color: var(--dim); }
+    .modes { display: flex; gap: 6px; }
+    button {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--dim);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); color: var(--text); }
+    button.active { background: var(--accent); color: var(--accent-dark); border-color: var(--accent); }
+    button.primary { background: #0284c7; color: #fff; border-color: #0284c7; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    select {
+      width: 100%;
+      background: #10141d;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 13px;
+    }
+    .meta { display: flex; gap: 14px; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
+    .key { color: var(--accent); font-weight: 700; }
+    .beats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .beat { height: 8px; border-radius: 4px; background: #262f42; }
+    .beat.on { background: var(--accent); }
+    .beat.downbeat.on { background: var(--green); }
+    .bar { height: 4px; border-radius: 2px; background: #262f42; overflow: hidden; }
+    .bar > div { height: 100%; background: var(--accent); width: 0%; transition: width .15s linear; }
+    .section-title { font-size: 11px; font-weight: 700; letter-spacing: .9px; color: var(--dim); }
+    .rec {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .rec.selected { background: var(--card-hi); border-color: var(--accent); }
+    .rec-title { font-size: 14px; font-weight: 600; }
+    .score { color: var(--green); font-weight: 700; font-size: 13px; }
+    .energy { color: var(--yellow); font-weight: 700; }
+    .empty { color: var(--dim); font-size: 13px; line-height: 1.5; }
+    code { background: #10141d; border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="row header">
+      <div>
+        <h1>DJ COPILOT</h1>
+        <div class="status" id="status">Conectando…</div>
+      </div>
+      <div class="modes">
+        <button data-mode="build">build</button>
+        <button data-mode="hold" class="active">hold</button>
+        <button data-mode="cooldown">cooldown</button>
+        <button id="reloadBtn" title="Recargar copilot.db">↻</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="section-title">MASTER DECK</span>
+        <span class="status" id="phraseLabel">Phrase in -- bars</span>
+      </div>
+      <select id="trackSelect"><option value="">Sin tracks indexados</option></select>
+      <div class="meta">
+        <span id="bpmLabel">--.- BPM</span>
+        <span class="key" id="keyLabel">Key --</span>
+        <span id="latencyLabel">-- ms</span>
+      </div>
+      <div class="beats">
+        <div class="beat downbeat" data-beat="1"></div>
+        <div class="beat" data-beat="2"></div>
+        <div class="beat" data-beat="3"></div>
+        <div class="beat" data-beat="4"></div>
+      </div>
+      <div class="bar"><div id="progressBar"></div></div>
+    </div>
+
+    <div class="section-title">TOP 3 COMPATIBLES</div>
+    <div id="recs" style="display:flex;flex-direction:column;gap:8px;"></div>
+
+    <div class="card" id="recipeCard" style="display:none;border-color:#1e4d68;">
+      <div class="section-title" style="color:var(--accent);" id="recipeTitle">MICRO-RECETA</div>
+      <div id="recipeCue" style="font-size:13px;"></div>
+      <div id="recipeEq" style="font-size:13px;color:var(--dim);"></div>
+      <div id="recipeFx" style="font-size:13px;color:var(--dim);"></div>
+      <div id="recipeReason" style="font-size:12px;color:#64748b;"></div>
+    </div>
+  </div>
+
+  <script>
+    let tracks = [];
+    let currentRecs = [];
+    let selectedIdx = 0;
+    let activeTrackId = null;
+
+    async function api(path, method = "GET", body = null) {
+      const opts = { method, headers: { "Content-Type": "application/json" } };
+      if (body) opts.body = JSON.stringify(body);
+      const res = await fetch(path, opts);
+      return res.json();
+    }
+
+    function energyArrow(delta) {
+      if (delta > 0.08) return "↑";
+      if (delta < -0.08) return "↓";
+      return "→";
+    }
+
+    function renderSnapshot(snap) {
+      if (!snap) return;
+      document.querySelectorAll("[data-mode]").forEach(b => {
+        b.classList.toggle("active", b.dataset.mode === snap.energy_mode);
+      });
+      if (snap.master_deck) {
+        activeTrackId = snap.master_deck.track_id;
+        document.getElementById("bpmLabel").textContent = `${snap.master_deck.bpm_current.toFixed(1)} BPM`;
+        const k = snap.master_deck.key_camelot;
+        document.getElementById("keyLabel").textContent = k ? `Key ${k.number}${k.mode}` : "Key --";
+      }
+      document.getElementById("latencyLabel").textContent = `${(snap.compute_time_ms || 0).toFixed(2)} ms`;
+      if (snap.countdown) {
+        const cb = snap.countdown.current_beat_in_bar;
+        document.querySelectorAll(".beat").forEach(el => el.classList.toggle("on", Number(el.dataset.beat) === cb));
+        document.getElementById("phraseLabel").textContent = `Phrase in ${snap.countdown.bars_until_phrase} bars`;
+        const pct = Math.max(0, Math.min(100, (1 - snap.countdown.beats_until_downbeat / 4) * 100));
+        document.getElementById("progressBar").style.width = `${pct}%`;
+      }
+
+      currentRecs = snap.recommendations || [];
+      if (selectedIdx >= currentRecs.length) selectedIdx = 0;
+      const box = document.getElementById("recs");
+      box.innerHTML = "";
+      if (!tracks.length) {
+        box.innerHTML = `<div class="card empty">No hay tracks en <code>copilot.db</code>.<br/>Indexa una carpeta con:<br/><code>copilot-cli index /ruta/a/tu/musica</code><br/>y pulsa <b>↻</b>.</div>`;
+        document.getElementById("recipeCard").style.display = "none";
+        return;
+      }
+      if (!currentRecs.length) {
+        box.innerHTML = `<div class="card empty">Selecciona un track master arriba para ver recomendaciones armónicas y micro-recetas.</div>`;
+        document.getElementById("recipeCard").style.display = "none";
+        return;
+      }
+
+      currentRecs.forEach((r, idx) => {
+        const div = document.createElement("div");
+        div.className = "rec" + (idx === selectedIdx ? " selected" : "");
+        const ck = r.camelot_key ? `${r.camelot_key.number}${r.camelot_key.mode}` : "--";
+        const bpm = r.bpm ? r.bpm.toFixed(1) : "--.-";
+        const delta = `${r.score.bpm_delta_pct >= 0 ? "+" : ""}${r.score.bpm_delta_pct.toFixed(1)}%`;
+        const pct = Math.round(r.score.total * 100);
+        div.innerHTML = `
+          <div class="row">
+            <span class="rec-title">${r.display_name}</span>
+            <span class="score">${pct}%</span>
+          </div>
+          <div class="row">
+            <div class="meta">
+              <span class="key">${ck}</span>
+              <span>${bpm} BPM (${delta})</span>
+              <span class="energy">${energyArrow(r.score.energy_delta)}</span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="primary" data-act="accept">Cargar</button>
+              <button data-act="dismiss">×</button>
+            </div>
+          </div>`;
+        div.addEventListener("click", (e) => {
+          if (e.target.dataset.act === "accept") {
+            e.stopPropagation();
+            sendFeedback(r.track_id, "accepted");
+            return;
+          }
+          if (e.target.dataset.act === "dismiss") {
+            e.stopPropagation();
+            sendFeedback(r.track_id, "dismissed");
+            return;
+          }
+          selectedIdx = idx;
+          renderSnapshot(snap);
+        });
+        box.appendChild(div);
+      });
+
+      const sel = currentRecs[selectedIdx];
+      const rc = document.getElementById("recipeCard");
+      rc.style.display = "flex";
+      document.getElementById("recipeTitle").textContent = `MICRO-RECETA (${sel.recipe.bars} BARS)`;
+      document.getElementById("recipeCue").textContent = `Cue: ${sel.recipe.cue_label}`;
+      document.getElementById("recipeEq").textContent = `EQ: ${sel.recipe.eq_swap}`;
+      document.getElementById("recipeFx").textContent = `FX: ${sel.recipe.fx_hint}`;
+      document.getElementById("recipeReason").textContent = sel.recipe.reason;
+    }
+
+    async function selectTrack(id) {
+      const t = tracks.find(x => String(x.id) === String(id));
+      if (!t) return;
+      const snap = await api("/api/v1/deck", "POST", {
+        deck_id: 1,
+        track_id: t.id,
+        position_sec: 0.0,
+        bpm_current: t.bpm || 120.0,
+        key_camelot: null,
+        next_downbeat_sec: null,
+        bars_remaining_to_outro: null,
+        is_playing: true
+      });
+      renderSnapshot(snap);
+    }
+
+    async function sendFeedback(suggestedId, action) {
+      if (!activeTrackId) return;
+      await api("/api/v1/feedback", "POST", {
+        from_track_id: activeTrackId,
+        suggested_id: suggestedId,
+        action
+      });
+      if (action === "accepted") await selectTrack(suggestedId);
+      else await selectTrack(activeTrackId);
+    }
+
+    async function loadAll() {
+      const health = await api("/health");
+      document.getElementById("status").textContent = `Online · ${health.tracks} tracks en biblioteca`;
+      tracks = await api("/api/v1/tracks");
+      const sel = document.getElementById("trackSelect");
+      sel.innerHTML = tracks.length
+        ? tracks.map(t => `<option value="${t.id}">${t.display_name} (${t.bpm ? t.bpm.toFixed(1) : "--"} BPM · ${t.camelot_key || "--"})</option>`).join("")
+        : `<option value="">Sin tracks indexados</option>`;
+      const state = await api("/api/v1/state");
+      if (state.master_deck) {
+        sel.value = String(state.master_deck.track_id);
+        renderSnapshot(state);
+      } else if (tracks.length) {
+        await selectTrack(tracks[0].id);
+      } else {
+        renderSnapshot(state);
+      }
+    }
+
+    document.getElementById("trackSelect").addEventListener("change", (e) => selectTrack(e.target.value));
+    document.querySelectorAll("[data-mode]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        await api("/api/v1/mode", "POST", { energy_mode: btn.dataset.mode });
+        if (activeTrackId) await selectTrack(activeTrackId);
+        else renderSnapshot(await api("/api/v1/state"));
+      });
+    });
+    document.getElementById("reloadBtn").addEventListener("click", async () => {
+      await api("/api/v1/reload", "POST");
+      await loadAll();
+    });
+
+    loadAll().catch(() => {
+      document.getElementById("status").textContent = "Sin conexión con copilot-cli serve";
+    });
+  </script>
+</body>
+</html>

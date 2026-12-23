@@ -76,12 +76,27 @@ fn handle_connection(stream: &mut TcpStream, engine: &Arc<Mutex<CopilotEngine>>)
         return;
     }
 
-    let (status, resp_body) = match (method, path) {
+    let (status, content_type, resp_body) = match (method, path) {
+        ("GET", "/") | ("GET", "/index.html") => (
+            200,
+            "text/html; charset=utf-8",
+            include_str!("ui.html").to_string(),
+        ),
         ("GET", "/health") => {
             let guard = engine.lock().unwrap();
             (
                 200,
+                "application/json",
                 format!(r#"{{"status":"ok","tracks":{}}}"#, guard.library_size()),
+            )
+        }
+        ("GET", "/api/v1/tracks") => {
+            let guard = engine.lock().unwrap();
+            let list = guard.list_tracks();
+            (
+                200,
+                "application/json",
+                serde_json::to_string(&list).unwrap_or_else(|_| "[]".into()),
             )
         }
         ("GET", "/api/v1/state") => {
@@ -89,6 +104,7 @@ fn handle_connection(stream: &mut TcpStream, engine: &Arc<Mutex<CopilotEngine>>)
             let snap = guard.current_snapshot();
             (
                 200,
+                "application/json",
                 serde_json::to_string(&snap).unwrap_or_else(|_| "{}".into()),
             )
         }
@@ -98,12 +114,21 @@ fn handle_connection(stream: &mut TcpStream, engine: &Arc<Mutex<CopilotEngine>>)
                 match guard.update_deck_state(deck) {
                     Ok(snap) => (
                         200,
+                        "application/json",
                         serde_json::to_string(&snap).unwrap_or_else(|_| "{}".into()),
                     ),
-                    Err(e) => (404, format!(r#"{{"error":{:?}}}"#, e.to_string())),
+                    Err(e) => (
+                        404,
+                        "application/json",
+                        format!(r#"{{"error":{:?}}}"#, e.to_string()),
+                    ),
                 }
             }
-            Err(e) => (400, format!(r#"{{"error":{:?}}}"#, e.to_string())),
+            Err(e) => (
+                400,
+                "application/json",
+                format!(r#"{{"error":{:?}}}"#, e.to_string()),
+            ),
         },
         ("POST", "/api/v1/mode") => match serde_json::from_slice::<ModeRequest>(&body) {
             Ok(req) => {
@@ -112,46 +137,78 @@ fn handle_connection(stream: &mut TcpStream, engine: &Arc<Mutex<CopilotEngine>>)
                 if let Some(of) = req.open_format {
                     guard.set_open_format(of);
                 }
-                (200, r#"{"status":"updated"}"#.to_string())
+                (200, "application/json", r#"{"status":"updated"}"#.to_string())
             }
-            Err(e) => (400, format!(r#"{{"error":{:?}}}"#, e.to_string())),
+            Err(e) => (
+                400,
+                "application/json",
+                format!(r#"{{"error":{:?}}}"#, e.to_string()),
+            ),
         },
         ("POST", "/api/v1/feedback") => match serde_json::from_slice::<FeedbackRequest>(&body) {
             Ok(req) => {
                 let mut guard = engine.lock().unwrap();
                 match guard.record_feedback(req) {
-                    Ok(()) => (200, r#"{"status":"recorded"}"#.to_string()),
-                    Err(e) => (500, format!(r#"{{"error":{:?}}}"#, e.to_string())),
+                    Ok(()) => (200, "application/json", r#"{"status":"recorded"}"#.to_string()),
+                    Err(e) => (
+                        500,
+                        "application/json",
+                        format!(r#"{{"error":{:?}}}"#, e.to_string()),
+                    ),
                 }
             }
-            Err(e) => (400, format!(r#"{{"error":{:?}}}"#, e.to_string())),
+            Err(e) => (
+                400,
+                "application/json",
+                format!(r#"{{"error":{:?}}}"#, e.to_string()),
+            ),
         },
         ("POST", "/api/v1/transition") => {
             match serde_json::from_slice::<TransitionRequest>(&body) {
                 Ok(req) => {
                     let mut guard = engine.lock().unwrap();
                     match guard.record_transition(req) {
-                        Ok(()) => (200, r#"{"status":"recorded"}"#.to_string()),
-                        Err(e) => (500, format!(r#"{{"error":{:?}}}"#, e.to_string())),
+                        Ok(()) => (200, "application/json", r#"{"status":"recorded"}"#.to_string()),
+                        Err(e) => (
+                            500,
+                            "application/json",
+                            format!(r#"{{"error":{:?}}}"#, e.to_string()),
+                        ),
                     }
                 }
-                Err(e) => (400, format!(r#"{{"error":{:?}}}"#, e.to_string())),
+                Err(e) => (
+                    400,
+                    "application/json",
+                    format!(r#"{{"error":{:?}}}"#, e.to_string()),
+                ),
             }
         }
         ("POST", "/api/v1/reload") => {
             let mut guard = engine.lock().unwrap();
             match guard.reload_library() {
-                Ok(n) => (200, format!(r#"{{"status":"reloaded","tracks":{n}}}"#)),
-                Err(e) => (500, format!(r#"{{"error":{:?}}}"#, e.to_string())),
+                Ok(n) => (
+                    200,
+                    "application/json",
+                    format!(r#"{{"status":"reloaded","tracks":{n}}}"#),
+                ),
+                Err(e) => (
+                    500,
+                    "application/json",
+                    format!(r#"{{"error":{:?}}}"#, e.to_string()),
+                ),
             }
         }
-        _ => (404, r#"{"error":"not found"}"#.to_string()),
+        _ => (404, "application/json", r#"{"error":"not found"}"#.to_string()),
     };
 
-    write_json(stream, status, &resp_body);
+    write_response(stream, status, content_type, &resp_body);
 }
 
 fn write_json(stream: &mut TcpStream, status: u16, body: &str) {
+    write_response(stream, status, "application/json", body);
+}
+
+fn write_response(stream: &mut TcpStream, status: u16, content_type: &str, body: &str) {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
@@ -159,7 +216,7 @@ fn write_json(stream: &mut TcpStream, status: u16, body: &str) {
         _ => "Internal Server Error",
     };
     let header = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     let _ = stream.write_all(header.as_bytes());
