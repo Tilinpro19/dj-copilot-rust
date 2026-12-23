@@ -1,0 +1,12 @@
+[package]
+name = "copilot-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+copilot-core.workspace = true
+copilot-store.workspace = true
+copilot-indexer.workspace = true
+clap.workspace = true
+serde_json.workspace = true

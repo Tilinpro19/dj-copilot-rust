@@ -2,7 +2,7 @@
 
 Plan técnico y arquitectura para construir un **copiloto IA ligero, local y familiar** para DJs sobre el ecosistema Rust ([`openwave-studio/opendj`](https://github.com/openwave-studio/opendj) + [`stratum-dsp`](https://github.com/HLLMR/stratum-dsp) + SQLite).
 
-> **Estado:** Fase de planificación (v1 Blueprint). Sin código de producción todavía.
+> **Estado:** Fases 0–2 implementadas y probadas (workspace Rust + SQLite + indexador `stratum-dsp` + motor de scoring/recetas + CLI). Siguiente: Fase 3 (`copilot-bridge`) y Fase 4 (panel Slint en `openDJ`).
 
 ## Visión de la v1
 
@@ -19,28 +19,52 @@ Una suite de DJ rápida y familiar con un **panel lateral nativo de copiloto** q
 - **Fork mínimo:** la lógica del copiloto vive en un crate/módulo independiente; la integración en `openwave-studio/opendj` se limita al adaptador de estado y el panel lateral en Slint.
 - **Latencia y huella bajas:** SQLite embebido (WAL mode), sin daemons pesados ni dependencias C innecesarias en el analizador (`stratum-dsp`).
 
+## Inicio rápido (CLI)
+
+```bash
+# Ejecutar toda la suite de tests
+cargo test --workspace
+
+# Indexar una carpeta de música en SQLite
+cargo run -p copilot-cli -- index /ruta/a/tu/musica
+
+# Ver tracks analizados (BPM, Camelot, energía)
+cargo run -p copilot-cli -- list
+
+# Obtener Top 3 + micro-receta para el track ID 1 en modo build
+cargo run -p copilot-cli -- recommend --track 1 --mode build
+
+# Consultar cuenta regresiva al próximo downbeat
+cargo run -p copilot-cli -- countdown --track 1 --pos 42.5
+```
+
 ## Estructura del repositorio
 
 ```text
 .
-├── README.md                        # Resumen del proyecto y principios
+├── Cargo.toml                       # Workspace Rust (edition 2024)
+├── crates/
+│   ├── copilot-core/                # Camelot, scoring determinista, micro-recetas y countdown
+│   ├── copilot-store/               # SQLite (WAL), migraciones, historial y feedback
+│   ├── copilot-indexer/             # Escaneo incremental + análisis batch con stratum-dsp
+│   └── copilot-cli/                 # CLI (index, list, recommend, countdown, feedback, stats)
 ├── docs/
 │   ├── IMPLEMENTATION_PLAN.md       # Plan completo v1 (fases, APIs, KPIs, DoD)
 │   ├── ARCHITECTURE_DECISIONS.md    # ADRs (base, IA offline, fork mínimo, GPL)
-│   └── DATA_SCHEMA.sql              # Esquema SQLite listo para migración inicial
+│   └── DATA_SCHEMA.sql              # Esquema SQLite
 └── .gitignore
 ```
 
 ## Hoja de ruta resumida (v1)
 
-| Fase | Entregable | Enfoque |
+| Fase | Entregable | Estado |
 |---|---|---|
-| **Fase 0** | Setup y contrato de datos | Workspace Rust, SQLite + migraciones, fixture de tracks |
-| **Fase 1** | Indexador DSP (`stratum-dsp`) | Escaneo de carpetas, BPM/Key/BeatGrid/Waveform en batch |
-| **Fase 2** | Motor de recomendación y recetas | Scoring Camelot + BPM + energía, micro-recetas por reglas |
-| **Fase 3** | Bridge / Estado en vivo | Adaptador CLI/IPC y contrato JSON para decks en tiempo real |
-| **Fase 4** | Panel lateral en `openDJ` (Slint) | Top 3, micro-receta, cuenta regresiva sincronizada al downbeat |
-| **Fase 5** | Vibra offline y pulido v1 | Features/embeddings ligeros, historial de transiciones y QA |
+| **Fase 0** | Setup y contrato de datos (`copilot-core`, `copilot-store`) | ✅ Hecho |
+| **Fase 1** | Indexador DSP (`copilot-indexer` con `stratum-dsp`) | ✅ Hecho |
+| **Fase 2** | Motor de recomendación, micro-recetas y `copilot-cli` | ✅ Hecho |
+| **Fase 3** | Bridge local / Estado en vivo (`copilot-bridge`) | ⏳ Pendiente |
+| **Fase 4** | Panel lateral en `openDJ` (Slint) | ⏳ Pendiente |
+| **Fase 5** | Vibra v2 (embeddings offline) y pulido v1 | ⏳ Pendiente |
 
 Lee el detalle completo en [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md).
 

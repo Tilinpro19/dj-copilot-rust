@@ -1,0 +1,13 @@
+[package]
+name = "copilot-indexer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+copilot-core.workspace = true
+copilot-store.workspace = true
+stratum-dsp.workspace = true
+walkdir.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
