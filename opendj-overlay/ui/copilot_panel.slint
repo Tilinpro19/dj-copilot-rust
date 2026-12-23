@@ -1,0 +1,294 @@
+// Minimal, drop-in Slint sidebar component for openwave-studio/opendj (Phase 4).
+// Designed to consume snapshots from `copilot_bridge::CopilotEngine` without touching the audio thread.
+
+export struct CopilotTrackItem {
+    track-id: int,
+    display-name: string,
+    path: string,
+    bpm-label: string,
+    bpm-delta-label: string,
+    camelot-label: string,
+    energy-arrow: string,
+    score-label: string,
+    recipe-bars: int,
+    recipe-cue-label: string,
+    recipe-eq-swap: string,
+    recipe-fx-hint: string,
+    recipe-reason: string,
+}
+
+export component CopilotPanel inherits Rectangle {
+    in property <string> master-title: "No master track";
+    in property <string> master-bpm: "--.-";
+    in property <string> master-camelot: "--";
+    in property <string> energy-mode: "hold"; // "build" | "hold" | "cooldown"
+    in property <int> current-beat: 1;        // 1..=4
+    in property <float> downbeat-progress: 0.0; // 0.0..=1.0
+    in property <int> bars-until-phrase: 8;
+    in property <[CopilotTrackItem]> recommendations: [];
+    in-out property <int> selected-index: 0;
+
+    callback mode-changed(string);
+    callback load-track(int, string);
+    callback dismiss-track(int);
+
+    width: 320px;
+    background: #12151c;
+    border-width: 1px;
+    border-color: #252b38;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+
+        // Header: Master status + Energy Mode
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
+
+            Text {
+                text: "COPILOT";
+                color: #7dd3fc;
+                font-size: 12px;
+                font-weight: 700;
+                letter-spacing: 1.2px;
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                for m in ["build", "hold", "cooldown"]: Rectangle {
+                    height: 22px;
+                    border-radius: 4px;
+                    background: root.energy-mode == m ? #0ea5e9 : #1e2430;
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        Text {
+                            text: m;
+                            color: root.energy-mode == m ? #0b1120 : #94a3b8;
+                            font-size: 10px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                    TouchArea {
+                        clicked => { root.mode-changed(m); }
+                    }
+                }
+            }
+        }
+
+        // Master deck summary
+        Rectangle {
+            background: #181c26;
+            border-radius: 6px;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+
+                Text {
+                    text: root.master-title;
+                    color: #f1f5f9;
+                    font-size: 12px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: root.master-bpm + " BPM";
+                        color: #cbd5e1;
+                        font-size: 11px;
+                    }
+                    Text {
+                        text: "Key " + root.master-camelot;
+                        color: #38bdf8;
+                        font-size: 11px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: "Phrase in " + root.bars-until-phrase + " bars";
+                        color: #94a3b8;
+                        font-size: 11px;
+                    }
+                }
+
+                // Downbeat 4-beat countdown indicators
+                HorizontalLayout {
+                    spacing: 6px;
+                    for beat in [1, 2, 3, 4]: Rectangle {
+                        height: 8px;
+                        horizontal-stretch: 1;
+                        border-radius: 3px;
+                        background: root.current-beat == beat
+                            ? (beat == 1 ? #22c55e : #38bdf8)
+                            : #273042;
+                    }
+                }
+
+                // Continuous progress bar to next downbeat
+                Rectangle {
+                    height: 4px;
+                    border-radius: 2px;
+                    background: #273042;
+                    Rectangle {
+                        x: 0px;
+                        height: parent.height;
+                        width: parent.width * Math.clamp(root.downbeat-progress, 0.0, 1.0);
+                        border-radius: 2px;
+                        background: #38bdf8;
+                    }
+                }
+            }
+        }
+
+        // Top 3 compatible tracks
+        Text {
+            text: "TOP 3 COMPATIBLES";
+            color: #94a3b8;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+        }
+
+        VerticalLayout {
+            spacing: 6px;
+
+            for item[idx] in root.recommendations: Rectangle {
+                background: root.selected-index == idx ? #1e293b : #171b24;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: root.selected-index == idx ? #38bdf8 : #242b38;
+
+                TouchArea {
+                    clicked => { root.selected-index = idx; }
+                }
+
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: space-between;
+
+                        Text {
+                            text: item.display-name;
+                            color: #f8fafc;
+                            font-size: 12px;
+                            font-weight: 600;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+
+                        Text {
+                            text: item.score-label;
+                            color: #22c55e;
+                            font-size: 11px;
+                            font-weight: 700;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { text: item.camelot-label; color: #38bdf8; font-size: 11px; font-weight: 700; }
+                            Text { text: item.bpm-label + " (" + item.bpm-delta-label + ")"; color: #cbd5e1; font-size: 11px; }
+                            Text { text: item.energy-arrow; color: #facc15; font-size: 11px; font-weight: 700; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Rectangle {
+                                height: 22px;
+                                border-radius: 4px;
+                                background: #0284c7;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    Text {
+                                        text: "Load";
+                                        color: #ffffff;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                TouchArea {
+                                    clicked => { root.load-track(item.track-id, item.path); }
+                                }
+                            }
+                            Rectangle {
+                                height: 22px;
+                                border-radius: 4px;
+                                background: #262e3d;
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    Text {
+                                        text: "×";
+                                        color: #94a3b8;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                TouchArea {
+                                    clicked => { root.dismiss-track(item.track-id); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Micro-recipe card for selected recommendation
+        if root.recommendations.length > 0 && root.selected-index < root.recommendations.length: Rectangle {
+            background: #151a24;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: #2a3447;
+
+            VerticalLayout {
+                padding: 9px;
+                spacing: 4px;
+
+                Text {
+                    text: "MICRO-RECETA (" + root.recommendations[root.selected-index].recipe-bars + " BARS)";
+                    color: #38bdf8;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 0.8px;
+                }
+                Text {
+                    text: "Cue: " + root.recommendations[root.selected-index].recipe-cue-label;
+                    color: #e2e8f0;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: "EQ: " + root.recommendations[root.selected-index].recipe-eq-swap;
+                    color: #cbd5e1;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: "FX: " + root.recommendations[root.selected-index].recipe-fx-hint;
+                    color: #cbd5e1;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.recommendations[root.selected-index].recipe-reason;
+                    color: #94a3b8;
+                    font-size: 10px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

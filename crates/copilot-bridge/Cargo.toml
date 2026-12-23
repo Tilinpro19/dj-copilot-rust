@@ -1,0 +1,12 @@
+[package]
+name = "copilot-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+copilot-core.workspace = true
+copilot-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

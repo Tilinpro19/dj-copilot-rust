@@ -1,11 +1,13 @@
 use clap::{Parser, Subcommand, ValueEnum};
+use copilot_bridge::{CopilotEngine, HttpServerConfig, serve_http};
 use copilot_core::{
-    EnergyMode, FeedbackAction, RecommendationContext, compute_downbeat_countdown, recommend_top_k,
+    DeckState, EnergyMode, FeedbackAction, RecommendationContext, compute_downbeat_countdown,
+    recommend_top_k,
 };
 use copilot_indexer::index_directory;
 use copilot_store::Store;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[derive(Parser)]
 #[command(
@@ -103,6 +105,30 @@ enum Commands {
         suggested: i64,
         #[arg(long, value_enum)]
         action: CliFeedbackAction,
+    },
+    /// Run the local HTTP/JSON bridge server for openDJ or external UIs
+    Serve {
+        /// Address to bind (default: 127.0.0.1:7878)
+        #[arg(long, default_value = "127.0.0.1:7878")]
+        bind: String,
+    },
+    /// Simulate live deck playback ticking toward downbeats in the terminal
+    Simulate {
+        /// Master track ID to simulate
+        #[arg(long)]
+        track: i64,
+        /// Energy mode
+        #[arg(long, value_enum, default_value_t = CliEnergyMode::Hold)]
+        mode: CliEnergyMode,
+        /// Start position in seconds
+        #[arg(long, default_value_t = 0.0)]
+        start_sec: f64,
+        /// Number of ticks to simulate
+        #[arg(long, default_value_t = 16)]
+        ticks: usize,
+        /// Milliseconds between ticks (set 0 for instant dry-run)
+        #[arg(long, default_value_t = 250)]
+        interval_ms: u64,
     },
     /// Show library statistics
     Stats,
@@ -277,6 +303,86 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             store.record_feedback(None, from, suggested, action.into(), None)?;
             println!("Recorded feedback for {from} -> {suggested}.");
+        }
+        Commands::Serve { bind } => {
+            let engine = CopilotEngine::new(store)?;
+            serve_http(engine, HttpServerConfig { bind_addr: bind })?;
+        }
+        Commands::Simulate {
+            track,
+            mode,
+            start_sec,
+            ticks,
+            interval_ms,
+        } => {
+            let Some(cand) = store.load_candidate(track)? else {
+                eprintln!("Track ID {track} not found.");
+                std::process::exit(1);
+            };
+            let bpm = cand.analysis.bpm.unwrap_or(124.0);
+            let key = cand.analysis.camelot_key;
+            let mut engine = CopilotEngine::new(store)?;
+            engine.set_energy_mode(mode.into());
+
+            let step_sec = if interval_ms == 0 {
+                0.25
+            } else {
+                interval_ms as f64 / 1000.0
+            };
+
+            for i in 0..ticks {
+                let pos = start_sec + i as f64 * step_sec;
+                let snap = engine.update_deck_state(DeckState {
+                    deck_id: 1,
+                    track_id: track,
+                    position_sec: pos,
+                    bpm_current: bpm,
+                    key_camelot: key,
+                    next_downbeat_sec: None,
+                    bars_remaining_to_outro: Some(16),
+                    is_playing: true,
+                })?;
+
+                if i == 0 {
+                    println!(
+                        "Simulating [{}] {} ({:.1} BPM, {}) | Top {} ready ({:.2} ms)",
+                        track,
+                        snap.master_name.as_deref().unwrap_or("-"),
+                        bpm,
+                        key.map(|k| k.to_string()).unwrap_or_else(|| "-".into()),
+                        snap.recommendations.len(),
+                        snap.compute_time_ms
+                    );
+                    if let Some(top1) = snap.recommendations.first() {
+                        println!(
+                            "  Next #1: {} ({:.1}/100) -> {} bars | {}",
+                            top1.display_name,
+                            top1.score.total,
+                            top1.recipe.bars,
+                            top1.recipe.eq_swap
+                        );
+                    }
+                    println!();
+                }
+
+                if let Some(cd) = &snap.countdown {
+                    let bar_dots: String = (1..=4u8)
+                        .map(|b| if b == cd.current_beat_in_bar { "●" } else { "○" })
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    println!(
+                        "t={pos:6.2}s | [{bar_dots}] beat {}/4 | downbeat in {:.2}s ({:.1} beats) | phrase in {} bars",
+                        cd.current_beat_in_bar,
+                        cd.seconds_until_downbeat,
+                        cd.beats_until_downbeat,
+                        cd.bars_until_phrase
+                    );
+                }
+
+                if interval_ms > 0 && i + 1 < ticks {
+                    std::thread::sleep(Duration::from_millis(interval_ms));
+                }
+            }
         }
         Commands::Stats => {
             let s = store.stats()?;

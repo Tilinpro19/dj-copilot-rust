@@ -8,5 +8,6 @@ license.workspace = true
 copilot-core.workspace = true
 copilot-store.workspace = true
 copilot-indexer.workspace = true
+copilot-bridge.workspace = true
 clap.workspace = true
 serde_json.workspace = true
