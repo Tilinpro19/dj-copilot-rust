@@ -1,0 +1,19 @@
+# Rust
+/target/
+Cargo.lock
+
+# SQLite
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local test music / artifacts
+/samples/
+/tmp/
