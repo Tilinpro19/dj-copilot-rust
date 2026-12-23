@@ -18,18 +18,9 @@ pub fn generate_recipe(
         })
         .unwrap_or(16);
 
-    let intro_seg = to
-        .segments
-        .iter()
-        .find(|s| s.label == SegmentLabel::Intro);
-    let break_seg = to
-        .segments
-        .iter()
-        .find(|s| s.label == SegmentLabel::Break);
-    let drop_seg = to
-        .segments
-        .iter()
-        .find(|s| s.label == SegmentLabel::Drop);
+    let intro_seg = to.segments.iter().find(|s| s.label == SegmentLabel::Intro);
+    let break_seg = to.segments.iter().find(|s| s.label == SegmentLabel::Break);
+    let drop_seg = to.segments.iter().find(|s| s.label == SegmentLabel::Drop);
 
     let first_downbeat = to
         .analysis

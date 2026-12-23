@@ -371,17 +371,17 @@ impl Store {
     }
 
     pub fn stats(&self) -> Result<LibraryStats> {
-        let total_tracks: i64 =
-            self.conn
-                .query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get(0))?;
+        let total_tracks: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get(0))?;
         let analyzed_tracks: i64 =
             self.conn
                 .query_row("SELECT COUNT(*) FROM track_analysis", [], |r| r.get(0))?;
-        let avg_bpm: Option<f64> =
-            self.conn
-                .query_row("SELECT AVG(bpm) FROM track_analysis WHERE bpm > 0", [], |r| {
-                    r.get(0)
-                })?;
+        let avg_bpm: Option<f64> = self.conn.query_row(
+            "SELECT AVG(bpm) FROM track_analysis WHERE bpm > 0",
+            [],
+            |r| r.get(0),
+        )?;
         let transitions_logged: i64 =
             self.conn
                 .query_row("SELECT COUNT(*) FROM transition_history", [], |r| r.get(0))?;
@@ -464,8 +464,10 @@ fn encode_f32_vec(v: &[f32]) -> Vec<u8> {
 
 fn decode_f32_vec(bytes: &[u8]) -> Vec<f32> {
     bytes
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&c| f32::from_le_bytes(c))
         .collect()
 }
 
@@ -550,7 +552,10 @@ mod tests {
         assert!(bias.get(&t2).copied().unwrap_or(0.0) > 0.0);
 
         let loaded = store.load_candidate(t1).unwrap().unwrap();
-        assert_eq!(loaded.analysis.camelot_key, CamelotKey::new(8, CamelotMode::A));
+        assert_eq!(
+            loaded.analysis.camelot_key,
+            CamelotKey::new(8, CamelotMode::A)
+        );
         assert_eq!(loaded.segments.len(), 1);
         assert_eq!(loaded.analysis.vibe_vec.len(), 4);
     }

@@ -176,7 +176,11 @@ impl FromStr for CamelotKey {
 }
 
 /// Computes harmonic compatibility score (0..=100) and relationship label.
-pub fn camelot_score(from: CamelotKey, to: CamelotKey, weak_tonality: bool) -> (f32, HarmonicRelation) {
+pub fn camelot_score(
+    from: CamelotKey,
+    to: CamelotKey,
+    weak_tonality: bool,
+) -> (f32, HarmonicRelation) {
     let same_mode = from.mode == to.mode;
     let dist = from.wheel_distance(to);
     let cw = from.clockwise_steps(to);
@@ -214,11 +218,26 @@ mod tests {
 
     #[test]
     fn parses_camelot_and_musical_keys() {
-        assert_eq!(CamelotKey::from_musical_key("A minor"), CamelotKey::new(8, CamelotMode::A));
-        assert_eq!(CamelotKey::from_musical_key("C major"), CamelotKey::new(8, CamelotMode::B));
-        assert_eq!(CamelotKey::from_musical_key("F#m"), CamelotKey::new(11, CamelotMode::A));
-        assert_eq!(CamelotKey::from_musical_key("Db maj"), CamelotKey::new(3, CamelotMode::B));
-        assert_eq!(CamelotKey::from_musical_key("12A"), CamelotKey::new(12, CamelotMode::A));
+        assert_eq!(
+            CamelotKey::from_musical_key("A minor"),
+            CamelotKey::new(8, CamelotMode::A)
+        );
+        assert_eq!(
+            CamelotKey::from_musical_key("C major"),
+            CamelotKey::new(8, CamelotMode::B)
+        );
+        assert_eq!(
+            CamelotKey::from_musical_key("F#m"),
+            CamelotKey::new(11, CamelotMode::A)
+        );
+        assert_eq!(
+            CamelotKey::from_musical_key("Db maj"),
+            CamelotKey::new(3, CamelotMode::B)
+        );
+        assert_eq!(
+            CamelotKey::from_musical_key("12A"),
+            CamelotKey::new(12, CamelotMode::A)
+        );
     }
 
     #[test]
@@ -228,9 +247,18 @@ mod tests {
         let k8b = "8B".parse::<CamelotKey>().unwrap();
         let k2a = "2A".parse::<CamelotKey>().unwrap();
 
-        assert_eq!(camelot_score(k8a, k8a, false), (100.0, HarmonicRelation::Same));
-        assert_eq!(camelot_score(k8a, k9a, false), (90.0, HarmonicRelation::Adjacent));
-        assert_eq!(camelot_score(k8a, k8b, false), (85.0, HarmonicRelation::Relative));
+        assert_eq!(
+            camelot_score(k8a, k8a, false),
+            (100.0, HarmonicRelation::Same)
+        );
+        assert_eq!(
+            camelot_score(k8a, k9a, false),
+            (90.0, HarmonicRelation::Adjacent)
+        );
+        assert_eq!(
+            camelot_score(k8a, k8b, false),
+            (85.0, HarmonicRelation::Relative)
+        );
         assert_eq!(camelot_score(k8a, k2a, false).1, HarmonicRelation::Clash);
     }
 
@@ -239,6 +267,9 @@ mod tests {
         let k12a = "12A".parse::<CamelotKey>().unwrap();
         let k1a = "1A".parse::<CamelotKey>().unwrap();
         assert_eq!(k12a.wheel_distance(k1a), 1);
-        assert_eq!(camelot_score(k12a, k1a, false), (90.0, HarmonicRelation::Adjacent));
+        assert_eq!(
+            camelot_score(k12a, k1a, false),
+            (90.0, HarmonicRelation::Adjacent)
+        );
     }
 }

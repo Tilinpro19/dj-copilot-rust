@@ -185,12 +185,35 @@ pub fn recommend_top_k(
     ctx: &RecommendationContext,
     k: usize,
 ) -> Vec<Recommendation> {
-    let mut scored: Vec<Recommendation> = candidates
+    if k == 0 {
+        return Vec::new();
+    }
+
+    let mut scored: Vec<(usize, ScoreBreakdown)> = candidates
         .iter()
-        .filter_map(|cand| {
-            let breakdown = score_candidate(from, cand, ctx)?;
+        .enumerate()
+        .filter_map(|(idx, cand)| Some((idx, score_candidate(from, cand, ctx)?)))
+        .collect();
+
+    let cmp = |a: &(usize, ScoreBreakdown), b: &(usize, ScoreBreakdown)| {
+        b.1.total
+            .partial_cmp(&a.1.total)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| candidates[a.0].meta.id.cmp(&candidates[b.0].meta.id))
+    };
+
+    if scored.len() > k {
+        scored.select_nth_unstable_by(k, cmp);
+        scored.truncate(k);
+    }
+    scored.sort_by(cmp);
+
+    scored
+        .into_iter()
+        .map(|(idx, breakdown)| {
+            let cand = &candidates[idx];
             let recipe = generate_recipe(from, cand, &breakdown);
-            Some(Recommendation {
+            Recommendation {
                 track_id: cand.meta.id,
                 display_name: cand.meta.display_name(),
                 path: cand.meta.path.clone(),
@@ -199,19 +222,9 @@ pub fn recommend_top_k(
                 energy_global: cand.analysis.energy_global,
                 score: breakdown,
                 recipe,
-            })
+            }
         })
-        .collect();
-
-    scored.sort_by(|a, b| {
-        b.score
-            .total
-            .partial_cmp(&a.score.total)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.track_id.cmp(&b.track_id))
-    });
-    scored.truncate(k);
-    scored
+        .collect()
 }
 
 #[cfg(test)]

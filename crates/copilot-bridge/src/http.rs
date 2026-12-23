@@ -126,16 +126,18 @@ fn handle_connection(stream: &mut TcpStream, engine: &Arc<Mutex<CopilotEngine>>)
             }
             Err(e) => (400, format!(r#"{{"error":{:?}}}"#, e.to_string())),
         },
-        ("POST", "/api/v1/transition") => match serde_json::from_slice::<TransitionRequest>(&body) {
-            Ok(req) => {
-                let mut guard = engine.lock().unwrap();
-                match guard.record_transition(req) {
-                    Ok(()) => (200, r#"{"status":"recorded"}"#.to_string()),
-                    Err(e) => (500, format!(r#"{{"error":{:?}}}"#, e.to_string())),
+        ("POST", "/api/v1/transition") => {
+            match serde_json::from_slice::<TransitionRequest>(&body) {
+                Ok(req) => {
+                    let mut guard = engine.lock().unwrap();
+                    match guard.record_transition(req) {
+                        Ok(()) => (200, r#"{"status":"recorded"}"#.to_string()),
+                        Err(e) => (500, format!(r#"{{"error":{:?}}}"#, e.to_string())),
+                    }
                 }
+                Err(e) => (400, format!(r#"{{"error":{:?}}}"#, e.to_string())),
             }
-            Err(e) => (400, format!(r#"{{"error":{:?}}}"#, e.to_string())),
-        },
+        }
         ("POST", "/api/v1/reload") => {
             let mut guard = engine.lock().unwrap();
             match guard.reload_library() {

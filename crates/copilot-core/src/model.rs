@@ -68,8 +68,7 @@ impl TrackAnalysis {
     }
 
     pub fn has_weak_tonality(&self) -> bool {
-        self.has_flag("WeakTonality")
-            || self.key_confidence.map(|c| c < 0.25).unwrap_or(false)
+        self.has_flag("WeakTonality") || self.key_confidence.map(|c| c < 0.25).unwrap_or(false)
     }
 
     pub fn has_tempo_variation(&self) -> bool {

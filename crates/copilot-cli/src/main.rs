@@ -163,13 +163,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::List => {
             let tracks = store.load_all_candidates()?;
             if tracks.is_empty() {
-                println!("No analyzed tracks in {:?}. Run `copilot-cli index <dir>` first.", cli.db);
+                println!(
+                    "No analyzed tracks in {:?}. Run `copilot-cli index <dir>` first.",
+                    cli.db
+                );
                 return Ok(());
             }
-            println!(
-                "{:<4} {:<7} {:<5} {:<6} {}",
-                "ID", "BPM", "KEY", "ENG", "TRACK"
-            );
+            println!("{:<4} {:<7} {:<5} {:<6} TRACK", "ID", "BPM", "KEY", "ENG");
             println!("{}", "-".repeat(64));
             for t in tracks {
                 let bpm = t
@@ -367,7 +367,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 if let Some(cd) = &snap.countdown {
                     let bar_dots: String = (1..=4u8)
-                        .map(|b| if b == cd.current_beat_in_bar { "●" } else { "○" })
+                        .map(|b| {
+                            if b == cd.current_beat_in_bar {
+                                "●"
+                            } else {
+                                "○"
+                            }
+                        })
                         .collect::<Vec<_>>()
                         .join(" ");
                     println!(

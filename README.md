@@ -1,8 +1,10 @@
-# DJ Copilot Rust (v1 Plan)
+# DJ Copilot Rust (v1)
 
-Plan técnico y arquitectura para construir un **copiloto IA ligero, local y familiar** para DJs sobre el ecosistema Rust ([`openwave-studio/opendj`](https://github.com/openwave-studio/opendj) + [`stratum-dsp`](https://github.com/HLLMR/stratum-dsp) + SQLite).
+[![CI](https://github.com/Tilinpro19/dj-copilot-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/Tilinpro19/dj-copilot-rust/actions/workflows/ci.yml)
 
-> **Estado:** Fases 0–3 implementadas y probadas + *overlay* Slint de Fase 4 listo (`copilot-core`, `copilot-store`, `copilot-indexer`, `copilot-bridge`, `copilot-cli` y `opendj-overlay`). Siguiente: compilar e inyectar el overlay en `openwave-studio/opendj` y pulido v1 (Fase 5).
+Plan técnico y motor funcional de un **copiloto IA ligero, local y familiar** para DJs sobre el ecosistema Rust ([`openwave-studio/opendj`](https://github.com/openwave-studio/opendj) + [`stratum-dsp`](https://github.com/HLLMR/stratum-dsp) + SQLite).
+
+> **Estado:** Fases 0–3 + QA/CI/Benchmark 10k tracks completados (`0.606 ms` P95 en 10,000 tracks, objetivo `< 5 ms`) y *overlay* Slint de Fase 4 listo (`opendj-overlay`). Siguiente: inyectar el overlay en un build local de `openwave-studio/opendj`.
 
 ## Visión de la v1
 

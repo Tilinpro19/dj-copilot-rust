@@ -7,7 +7,9 @@ use rayon::prelude::*;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
-use stratum_dsp::{AnalysisConfig, AnalysisError, Key, analyze_audio, decode_file, waveform_overview};
+use stratum_dsp::{
+    AnalysisConfig, AnalysisError, Key, analyze_audio, decode_file, waveform_overview,
+};
 use thiserror::Error;
 use walkdir::WalkDir;
 
@@ -107,12 +109,7 @@ fn compute_vibe_features(wf: &WaveformData, bpm: f32) -> (f32, Vec<f32>) {
     let mid_mean = mean(&wf.mid);
     let high_mean = mean(&wf.high);
 
-    let rms_var = wf
-        .rms
-        .iter()
-        .map(|&x| (x - rms_mean).powi(2))
-        .sum::<f32>()
-        / n;
+    let rms_var = wf.rms.iter().map(|&x| (x - rms_mean).powi(2)).sum::<f32>() / n;
     let rms_std = rms_var.sqrt();
 
     let band_sum = (low_mean + mid_mean + high_mean).max(1e-6);
@@ -164,8 +161,12 @@ fn detect_segments(
 
     let n = wf.rms.len();
     let sample_energy = |start_s: f64, end_s: f64| -> f32 {
-        let i0 = ((start_s / duration_sec) * n as f64).floor().clamp(0.0, (n - 1) as f64) as usize;
-        let i1 = ((end_s / duration_sec) * n as f64).ceil().clamp((i0 + 1) as f64, n as f64) as usize;
+        let i0 = ((start_s / duration_sec) * n as f64)
+            .floor()
+            .clamp(0.0, (n - 1) as f64) as usize;
+        let i1 = ((end_s / duration_sec) * n as f64)
+            .ceil()
+            .clamp((i0 + 1) as f64, n as f64) as usize;
         let slice = &wf.rms[i0..i1];
         if slice.is_empty() {
             0.0
@@ -359,9 +360,7 @@ pub fn index_directory(
             }
         };
 
-        if !force
-            && let Some((_id, false)) = store.check_track_status(&path_str, size, mtime)?
-        {
+        if !force && let Some((_id, false)) = store.check_track_status(&path_str, size, mtime)? {
             summary.skipped += 1;
             continue;
         }
@@ -459,10 +458,7 @@ mod tests {
 
     #[test]
     fn indexes_synthetic_wav_and_skips_unchanged() {
-        let tmp = std::env::temp_dir().join(format!(
-            "dj_copilot_test_{}",
-            std::process::id()
-        ));
+        let tmp = std::env::temp_dir().join(format!("dj_copilot_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
