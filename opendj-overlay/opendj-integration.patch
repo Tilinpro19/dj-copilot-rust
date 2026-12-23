@@ -1,0 +1,240 @@
+diff --git a/crates/app/Cargo.toml b/crates/app/Cargo.toml
+index 8ab3c04..5269939 100644
+--- a/crates/app/Cargo.toml
++++ b/crates/app/Cargo.toml
+@@ -37,6 +37,9 @@ mdns-sd = "0.21"
+ opendj-waveform = { path = "../waveform" }
+ # The built-in skin (ui/*.slint), compiled in a crate of its own.
+ opendj-ui = { path = "../ui" }
++copilot-core = { path = "../../../dj-copilot-rust/crates/copilot-core" }
++copilot-store = { path = "../../../dj-copilot-rust/crates/copilot-store" }
++copilot-bridge = { path = "../../../dj-copilot-rust/crates/copilot-bridge" }
+ serde = { version = "1", features = ["derive"] }
+ serde_json = "1"
+ # Arturia's preset library (read only) and Audio Unit class info for its presets.
+diff --git a/crates/app/src/browser/decks.rs b/crates/app/src/browser/decks.rs
+index 9d0c5b7..4ad3178 100644
+--- a/crates/app/src/browser/decks.rs
++++ b/crates/app/src/browser/decks.rs
+@@ -704,6 +704,40 @@ impl Browser {
+         }
+     }
+ 
++    /// Loads an audio file by path onto the first non-playing deck (used by the Copilot panel).
++    pub fn load_file_to_free_deck(&mut self, path: &std::path::Path) -> bool {
++        if !path.is_file() {
++            return false;
++        }
++        let idx = if let Some(&i) = self.path_index.get(path) {
++            self.adopt(&[i]);
++            i
++        } else {
++            let index = self.library.len();
++            let mut track = read_track(index, path);
++            if self.saved() {
++                if let Some(db) = &mut self.db {
++                    if let Ok(t) = db.add_file(&track) {
++                        track = t;
++                    }
++                }
++            }
++            if let Some(&i) = self.index_of.get(&track.id) {
++                i
++            } else {
++                self.push_track(track)
++            }
++        };
++        if !self.playable(idx) {
++            return false;
++        }
++        if let Some(deck) = (0..self.decks_shown).find(|&d| !self.play[d].get_bool()) {
++            self.engine.load_track(deck, self.library[idx].clone())
++        } else {
++            false
++        }
++    }
++
+     /// Plays a track a protected source streams (see
+     /// [`crate::sources::Sources::protected_source`]) on `deck`, or the first
+     /// deck not playing: straight onto the deck, never into the library or
+diff --git a/crates/app/src/browser/side_tabs.rs b/crates/app/src/browser/side_tabs.rs
+index 66f06c4..597987d 100644
+--- a/crates/app/src/browser/side_tabs.rs
++++ b/crates/app/src/browser/side_tabs.rs
+@@ -16,7 +16,7 @@ use slint::{ComponentHandle, VecModel};
+ use crate::{AppWindow, CueList, SideTab, SideTabs};
+ 
+ /// Each tab's name, by its number as SidePanel's `tab` has it.
+-const NAMES: [&str; 12] = [
++const NAMES: [&str; 13] = [
+     "Queue",
+     "Lists",
+     "Match",
+@@ -30,10 +30,11 @@ const NAMES: [&str; 12] = [
+     "Notes",
+     "Requests",
+     "Tonight",
++    "Copilot",
+ ];
+ 
+ /// What each tab is for, under its name in the chooser.
+-const ABOUT: [&str; 12] = [
++const ABOUT: [&str; 13] = [
+     "What plays next · Automix",
+     "Picks, or a playlist to change",
+     "Tracks that mix with the deck",
+@@ -46,6 +47,7 @@ const ABOUT: [&str; 12] = [
+     "A text pad for the gig",
+     "Requests, must-plays, singers",
+     "Played this session",
++    "Harmonic next-track copilot & recipes",
+ ];
+ 
+ /// The Lists tab showing a playlist (see `sidelist.rs`): the title bar
+@@ -63,11 +65,12 @@ fn number(name: &str) -> Option<usize> {
+ }
+ 
+ /// The tabs on a fresh install, in order, and whether each shows.
+-const DEFAULT: [(usize, bool); 9] = [
++const DEFAULT: [(usize, bool); 10] = [
+     (0, true),
+     (1, true),
+     (3, true),
+     (8, true),
++    (12, true),
+     (2, false),
+     (11, false),
+     (9, false),
+@@ -295,14 +298,17 @@ mod tests {
+         let tabs = from_saved(None);
+         assert_eq!(
+             names(&tabs),
+-            ["Queue", "Lists", "Info", "Tags", "Match", "Tonight", "Notes", "Requests", "Lyrics"]
++            [
++                "Queue", "Lists", "Info", "Tags", "Copilot", "Match", "Tonight", "Notes",
++                "Requests", "Lyrics"
++            ]
+         );
+         let on: Vec<&str> = tabs
+             .iter()
+             .filter(|t| t.1)
+             .map(|&(i, _)| NAMES[i])
+             .collect();
+-        assert_eq!(on, ["Queue", "Lists", "Info", "Tags"]);
++        assert_eq!(on, ["Queue", "Lists", "Info", "Tags", "Copilot"]);
+         assert!(!shows(&tabs, false, 6));
+         assert!(shows(&tabs, false, 3));
+     }
+diff --git a/crates/app/src/deck_display.rs b/crates/app/src/deck_display.rs
+index c761d31..2cb5d59 100644
+--- a/crates/app/src/deck_display.rs
++++ b/crates/app/src/deck_display.rs
+@@ -171,6 +171,44 @@ impl Decks {
+     /// end warning. Apart from [`Self::info`], which changes only when
+     /// something about the deck does, so the decks don't lay out again
+     /// every frame.
++    /// Master deck snapshot for UI consumers (such as the Copilot side panel),
++    /// read purely from UI-side `ControlHandle`s without touching the audio thread.
++    /// Returns `(deck_index, track, position_sec, current_bpm, is_playing)`.
++    pub(crate) fn master_state<'a>(
++        &self,
++        tracks: &'a [Option<Arc<Track>>],
++        preferred: usize,
++    ) -> Option<(usize, &'a Arc<Track>, f64, f32, bool)> {
++        let pick = |d: usize| -> Option<(usize, &'a Arc<Track>, f64, f32, bool)> {
++            let t = tracks.get(d)?.as_ref()?;
++            let h = &self.0[d];
++            let pos = (h.playposition.get() * t.duration).max(0.0);
++            let bpm = if t.bpm > 0.0 {
++                let raw = if t.grid.is_dynamic() {
++                    t.grid.shown_bpm_at(pos, t.duration) * h.speed.get()
++                } else {
++                    h.bpm.get()
++                };
++                if raw > 1.0 { raw as f32 } else { t.bpm as f32 }
++            } else {
++                h.bpm.get() as f32
++            };
++            Some((d, t, pos, bpm, h.play.get_bool()))
++        };
++        if let Some(s) = pick(preferred).filter(|s| s.4) {
++            return Some(s);
++        }
++        for d in 0..NUM_DECKS {
++            if let Some(s) = pick(d).filter(|s| s.4) {
++                return Some(s);
++            }
++        }
++        if let Some(s) = pick(preferred) {
++            return Some(s);
++        }
++        (0..NUM_DECKS).find_map(pick)
++    }
++
+     pub(crate) fn clock(&self, deck: usize, track: Option<&Track>) -> DeckClock {
+         let h = &self.0[deck];
+         let Some(t) = track else {
+diff --git a/crates/app/src/main.rs b/crates/app/src/main.rs
+index 6938420..fc039fe 100644
+--- a/crates/app/src/main.rs
++++ b/crates/app/src/main.rs
+@@ -55,6 +55,7 @@ mod broadcast;
+ mod browser;
+ mod controller_audio;
+ mod controller_editor;
++mod copilot;
+ mod cover_scan;
+ mod coverart;
+ mod deck_display;
+@@ -1177,6 +1178,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
+         &registry,
+     );
+     browser.borrow_mut().check_missing();
++    let copilot = copilot::CopilotController::install(&app, browser.clone());
+     // Opening Prep shows the In Prep list (the layout menu; a controller's
+     // VIEW is handled on the timer below).
+     {
+@@ -2619,6 +2621,8 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
+                 std::array::from_fn(|d| tracks[d].as_ref().map(|t| t.id)),
+             );
+             ui_load::lap("browser.set_loaded");
++            copilot.borrow_mut().tick(&app, &decks, &tracks);
++            ui_load::lap("copilot.tick");
+             b.learn_deck_phrases(&tracks);
+             ui_load::lap("browser.learn_deck_phrases");
+             b.learn_analysis(&tracks);
+diff --git a/crates/app/ui/library_side.slint b/crates/app/ui/library_side.slint
+index 1d6b29e..04c183e 100644
+--- a/crates/app/ui/library_side.slint
++++ b/crates/app/ui/library_side.slint
+@@ -5,6 +5,7 @@ import { Theme, EdgeLine } from "theme.slint";
+ import { InfoPanel } from "info.slint";
+ import { CueList } from "cues.slint";
+ import { LyricsPanel } from "lyrics.slint";
++import { CopilotPanel } from "copilot_panel.slint";
+ import { MixChips, NotesPanel, RequestsPanel, SmallButton } from "library_side_tabs.slint";
+ import { TourMark } from "tourmark.slint";
+ import { ListRow, PillCaret, PowerButton, StepperPill, SwitchPill, TitledList, ValuePill } from "pills.slint";
+@@ -355,6 +356,10 @@ export component SidePanel inherits Rectangle {
+         y: tab-bar.height;
+         height: parent.height - tab-bar.height;
+     }
++    if tab == 12: CopilotPanel {
++        y: tab-bar.height;
++        height: parent.height - tab-bar.height;
++    }
+     keys := FocusScope {
+         y: tab-bar.height;
+         width: parent.width;
+diff --git a/crates/app/ui/main.slint b/crates/app/ui/main.slint
+index a01928d..f9b8df6 100644
+--- a/crates/app/ui/main.slint
++++ b/crates/app/ui/main.slint
+@@ -103,6 +103,7 @@ import { Icons } from "icons.slint";
+ import { Layout, LayoutStyle } from "layout_bands.slint";
+ export { Layout, LayoutStyle } from "layout_bands.slint";
+ export { MacroLanes } from "wave_view.slint";
++export { CopilotUi, CopilotTrackItem } from "copilot_panel.slint";
+ 
+ export component AppWindow inherits Window {
+     title: "openDJ";

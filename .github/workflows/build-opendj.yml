@@ -1,0 +1,101 @@
+name: Build openDJ + Copilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      opendj_ref:
+        description: "openwave-studio/opendj commit or branch"
+        required: false
+        default: "b52bfb4bcb91b9ef16bea6871d28e0ba74ecbe4a"
+        type: string
+      profile:
+        description: "Cargo profile (fast or release)"
+        required: false
+        default: "fast"
+        type: choice
+        options:
+          - fast
+          - release
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout dj-copilot-rust
+        uses: actions/checkout@v4
+        with:
+          path: dj-copilot-rust
+
+      - name: Checkout openwave-studio/opendj
+        uses: actions/checkout@v4
+        with:
+          repository: openwave-studio/opendj
+          ref: ${{ inputs.opendj_ref || 'b52bfb4bcb91b9ef16bea6871d28e0ba74ecbe4a' }}
+          path: opendj
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libfontconfig-dev \
+            libxkbcommon-dev \
+            libasound2-dev \
+            libudev-dev \
+            libpipewire-0.3-dev \
+            libspa-0.2-dev \
+            libdbus-1-dev \
+            mesa-vulkan-drivers \
+            cmake \
+            libclang-dev
+
+      - name: Add 16G swap for opendj-ui
+        run: |
+          sudo swapoff -a || true
+          sudo rm -f /mnt/swapfile
+          sudo fallocate -l 16G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and opendj target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: opendj
+          cache-on-failure: true
+
+      - name: Apply DJ Copilot overlay to openDJ
+        run: |
+          cp dj-copilot-rust/opendj-overlay/ui/copilot_panel.slint opendj/crates/app/ui/copilot_panel.slint
+          cp dj-copilot-rust/opendj-overlay/src/copilot.rs opendj/crates/app/src/copilot.rs
+          git -C opendj apply ../dj-copilot-rust/opendj-overlay/opendj-integration.patch
+
+      - name: Build openDJ binary
+        working-directory: opendj
+        env:
+          CARGO_INCREMENTAL: "0"
+        run: |
+          PROFILE="${{ inputs.profile || 'fast' }}"
+          cargo build --profile "$PROFILE" --bin opendj -j1
+          mkdir -p ../dist
+          cp "target/${PROFILE}/opendj" ../dist/opendj
+          cp ../dj-copilot-rust/target/release/copilot-cli ../dist/copilot-cli 2>/dev/null || true
+          chmod +x ../dist/opendj
+
+      - name: Build copilot-cli binary
+        working-directory: dj-copilot-rust
+        run: |
+          cargo build --release -p copilot-cli
+          cp target/release/copilot-cli ../dist/copilot-cli
+          chmod +x ../dist/copilot-cli
+
+      - name: Upload Linux binaries artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opendj-copilot-linux-x86_64
+          path: dist/
+          retention-days: 14
