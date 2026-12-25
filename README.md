@@ -4,7 +4,7 @@
 
 Plan técnico y motor funcional de un **copiloto IA ligero, local y familiar** para DJs sobre el ecosistema Rust ([`openwave-studio/opendj`](https://github.com/openwave-studio/opendj) + [`stratum-dsp`](https://github.com/HLLMR/stratum-dsp) + SQLite).
 
-> **Estado:** Fases 0–3 + QA/CI/Benchmark 10k tracks completados (`0.606 ms` P95 en 10,000 tracks, objetivo `< 5 ms`) y *overlay* Slint de Fase 4 listo (`opendj-overlay`). Siguiente: inyectar el overlay en un build local de `openwave-studio/opendj`.
+> **Estado:** Fases 0–3 + QA/CI/Benchmark 10k tracks completados (`0.606 ms` P95 en 10,000 tracks, objetivo `< 5 ms`), UI web standalone en `copilot-bridge` lista y *overlay* Slint de Fase 4 compilado en GitHub Actions (`Build openDJ + Copilot`). Siguiente: validar el binario `openDJ + Copilot` en una mezcla real de 30 min.
 
 ## Visión de la v1
 
@@ -39,7 +39,7 @@ cargo run -p copilot-cli -- recommend --track 1 --mode build
 # Simular avance en vivo con cuenta regresiva al downbeat en terminal
 cargo run -p copilot-cli -- simulate --track 1 --mode build
 
-# Levantar el bridge HTTP/JSON local (127.0.0.1:7878)
+# Levantar el bridge HTTP/JSON local + UI web standalone (http://127.0.0.1:7878)
 cargo run -p copilot-cli -- serve --bind 127.0.0.1:7878
 ```
 
@@ -47,20 +47,25 @@ cargo run -p copilot-cli -- serve --bind 127.0.0.1:7878
 
 ```text
 .
-├── Cargo.toml                       # Workspace Rust (edition 2024)
+├── Cargo.toml                            # Workspace Rust (edition 2024)
 ├── crates/
-│   ├── copilot-core/                # Camelot, scoring determinista, micro-recetas y countdown
-│   ├── copilot-store/               # SQLite (WAL), migraciones, historial y feedback
-│   ├── copilot-indexer/             # Escaneo incremental + análisis batch con stratum-dsp
-│   ├── copilot-bridge/              # Motor en memoria (CopilotEngine) + bridge HTTP/JSON local
-│   └── copilot-cli/                 # CLI (index, list, recommend, simulate, serve, feedback, stats)
+│   ├── copilot-core/                     # Camelot, scoring determinista, micro-recetas y countdown
+│   ├── copilot-store/                    # SQLite (WAL), migraciones, historial y feedback
+│   ├── copilot-indexer/                  # Escaneo incremental + análisis batch con stratum-dsp
+│   ├── copilot-bridge/                   # Motor en memoria (CopilotEngine), bridge HTTP/JSON y UI web
+│   └── copilot-cli/                      # CLI (index, list, recommend, simulate, serve, feedback, stats)
 ├── opendj-overlay/
-│   ├── ui/copilot_panel.slint       # Panel lateral Slint listo para incrustar en openDJ
-│   └── INTEGRATION.md               # Guía de integración mínima sobre openwave-studio/opendj
+│   ├── src/copilot.rs                    # Adaptador de estado y controlador de UI para openDJ
+│   ├── ui/copilot_panel.slint            # Panel lateral Slint listo para incrustar en openDJ
+│   ├── opendj-integration.patch          # Parche mínimo sobre openwave-studio/opendj
+│   └── INTEGRATION.md                    # Guía de integración mínima sobre openwave-studio/opendj
+├── .github/workflows/
+│   ├── ci.yml                            # Formato, clippy, tests y benchmark 10k tracks
+│   └── build-opendj.yml                  # Build manual de openDJ + Copilot (Linux x86_64)
 ├── docs/
-│   ├── IMPLEMENTATION_PLAN.md       # Plan completo v1 (fases, APIs, KPIs, DoD)
-│   ├── ARCHITECTURE_DECISIONS.md    # ADRs (base, IA offline, fork mínimo, GPL)
-│   └── DATA_SCHEMA.sql              # Esquema SQLite
+│   ├── IMPLEMENTATION_PLAN.md            # Plan completo v1 (fases, APIs, KPIs, DoD)
+│   ├── ARCHITECTURE_DECISIONS.md         # ADRs (base, IA offline, fork mínimo, GPL)
+│   └── DATA_SCHEMA.sql                   # Esquema SQLite
 └── .gitignore
 ```
 
@@ -71,8 +76,8 @@ cargo run -p copilot-cli -- serve --bind 127.0.0.1:7878
 | **Fase 0** | Setup y contrato de datos (`copilot-core`, `copilot-store`) | ✅ Hecho |
 | **Fase 1** | Indexador DSP (`copilot-indexer` con `stratum-dsp`) | ✅ Hecho |
 | **Fase 2** | Motor de recomendación, micro-recetas y `copilot-cli` | ✅ Hecho |
-| **Fase 3** | Bridge local / Estado en vivo (`copilot-bridge`, `serve`, `simulate`) | ✅ Hecho |
-| **Fase 4** | Panel lateral Slint + guía de integración en `openDJ` (`opendj-overlay`) | 🟡 Overlay listo |
+| **Fase 3** | Bridge local / Estado en vivo (`copilot-bridge`, UI web, `serve`, `simulate`) | ✅ Hecho |
+| **Fase 4** | Panel lateral Slint + parche + build CI en `openDJ` (`opendj-overlay`) | 🟡 Compila; falta prueba real 30 min |
 | **Fase 5** | Vibra v2 (embeddings offline) y pulido v1 | ⏳ Pendiente |
 
 Lee el detalle completo en [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md).

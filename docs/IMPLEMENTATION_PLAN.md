@@ -194,9 +194,12 @@ score = 0.35 * harmonic_score
 
 ---
 
-## 7. Checklist rápido para arrancar hoy
+## 7. Checklist de seguimiento
 
+- [x] Inicializar el workspace Cargo y aplicar `docs/DATA_SCHEMA.sql`.
+- [x] Completar **Fase 1** (`copilot-cli index`) con `stratum-dsp`.
+- [x] Completar **Fase 2** y **Fase 3** (`copilot-core`, `copilot-bridge`, UI web y benchmark `< 5 ms` en 10k tracks).
+- [x] Integrar el overlay Slint + parche sobre `openwave-studio/opendj` y validar build en CI (`build-opendj.yml`).
 - [ ] Definir el nombre definitivo de la suite / plugin.
-- [ ] Elegir carpeta de prueba con 20–30 tracks para el benchmark inicial.
-- [ ] Inicializar el workspace Cargo y aplicar `docs/DATA_SCHEMA.sql`.
-- [ ] Completar **Fase 1** (`copilot-cli index`) antes de clonar `openDJ`.
+- [ ] Probar el binario `openDJ + Copilot` en una sesión real de 30 min con 2 decks (0 *xruns*, FPS estables).
+- [ ] Calibrar pesos de scoring con feedback real y evaluar *vibra v2* (ONNX *offline*) para v1.0.

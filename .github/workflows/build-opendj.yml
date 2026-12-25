@@ -83,7 +83,6 @@ jobs:
           cargo build --profile "$PROFILE" --bin opendj -j1
           mkdir -p ../dist
           cp "target/${PROFILE}/opendj" ../dist/opendj
-          cp ../dj-copilot-rust/target/release/copilot-cli ../dist/copilot-cli 2>/dev/null || true
           chmod +x ../dist/opendj
 
       - name: Build copilot-cli binary

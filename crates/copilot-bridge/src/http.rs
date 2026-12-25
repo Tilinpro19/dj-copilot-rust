@@ -137,7 +137,11 @@ fn handle_connection(stream: &mut TcpStream, engine: &Arc<Mutex<CopilotEngine>>)
                 if let Some(of) = req.open_format {
                     guard.set_open_format(of);
                 }
-                (200, "application/json", r#"{"status":"updated"}"#.to_string())
+                (
+                    200,
+                    "application/json",
+                    r#"{"status":"updated"}"#.to_string(),
+                )
             }
             Err(e) => (
                 400,
@@ -149,7 +153,11 @@ fn handle_connection(stream: &mut TcpStream, engine: &Arc<Mutex<CopilotEngine>>)
             Ok(req) => {
                 let mut guard = engine.lock().unwrap();
                 match guard.record_feedback(req) {
-                    Ok(()) => (200, "application/json", r#"{"status":"recorded"}"#.to_string()),
+                    Ok(()) => (
+                        200,
+                        "application/json",
+                        r#"{"status":"recorded"}"#.to_string(),
+                    ),
                     Err(e) => (
                         500,
                         "application/json",
@@ -168,7 +176,11 @@ fn handle_connection(stream: &mut TcpStream, engine: &Arc<Mutex<CopilotEngine>>)
                 Ok(req) => {
                     let mut guard = engine.lock().unwrap();
                     match guard.record_transition(req) {
-                        Ok(()) => (200, "application/json", r#"{"status":"recorded"}"#.to_string()),
+                        Ok(()) => (
+                            200,
+                            "application/json",
+                            r#"{"status":"recorded"}"#.to_string(),
+                        ),
                         Err(e) => (
                             500,
                             "application/json",
@@ -198,7 +210,11 @@ fn handle_connection(stream: &mut TcpStream, engine: &Arc<Mutex<CopilotEngine>>)
                 ),
             }
         }
-        _ => (404, "application/json", r#"{"error":"not found"}"#.to_string()),
+        _ => (
+            404,
+            "application/json",
+            r#"{"error":"not found"}"#.to_string(),
+        ),
     };
 
     write_response(stream, status, content_type, &resp_body);

@@ -28,21 +28,34 @@ Esta carpeta contiene el *overlay* fino para integrar el copiloto como pestaña 
    - `CopilotUi.reload-db()` -> recarga `copilot.db` en caliente tras indexar música nueva.
    - La ruta de la base de datos se resuelve por `COPILOT_DB`, `<config_dir>/copilot.db` o `../dj-copilot-rust/copilot.db`.
 
-4. **Compilar (con `-j1` por el tamaño del crate `opendj-ui`):**
+4. **Aplicar con el parche incluido (atajo recomendado):**
+   En lugar de editar manualmente los archivos de `openDJ`, puedes copiar los archivos del overlay y aplicar [`opendj-integration.patch`](opendj-integration.patch) sobre el commit base pineado en `.github/workflows/build-opendj.yml`:
+   ```bash
+   cp dj-copilot-rust/opendj-overlay/ui/copilot_panel.slint opendj/crates/app/ui/copilot_panel.slint
+   cp dj-copilot-rust/opendj-overlay/src/copilot.rs opendj/crates/app/src/copilot.rs
+   git -C opendj apply ../dj-copilot-rust/opendj-overlay/opendj-integration.patch
+   ```
+   También puedes disparar el workflow manual **Build openDJ + Copilot** (`.github/workflows/build-opendj.yml`) en GitHub Actions para obtener los binarios `opendj` y `copilot-cli` compilados para Linux (`opendj-copilot-linux-x86_64`).
+
+5. **Compilar localmente (con `-j1` por el tamaño del crate `opendj-ui`):**
    ```bash
    cargo check -p opendj-ui -j1
    cargo check -p opendj --tests -j1
    ```
 
-## Alternativa sin recompilar `openDJ` (Bridge HTTP)
-Si quieres probar o construir una UI externa (web/overlay) sin tocar el código de `openDJ`, levanta el bridge local:
+## Alternativa sin recompilar `openDJ` (Bridge HTTP + UI Web)
+Si quieres probar el copiloto o usar la interfaz web ligera sin compilar `openDJ`, levanta el bridge local:
 
 ```bash
 cargo run -p copilot-cli -- serve --bind 127.0.0.1:7878
 ```
 
+Luego abre `http://127.0.0.1:7878/` en tu navegador para usar la UI standalone incluida en `copilot-bridge`.
+
 Endpoints disponibles:
+- `GET /` (UI web standalone)
 - `GET /health`
+- `GET /api/v1/tracks` (lista de tracks indexados)
 - `GET /api/v1/state`
 - `POST /api/v1/deck` (envía `DeckState`, devuelve `CopilotSnapshot`)
 - `POST /api/v1/mode` (`{"energy_mode":"build"}`)
